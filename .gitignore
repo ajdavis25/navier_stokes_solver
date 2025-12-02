@@ -1,0 +1,9 @@
+# notebooks
+notebooks/*
+
+# venv
+venv/*
+
+# python artifacts
+__init__.py
+__pycache__/*
