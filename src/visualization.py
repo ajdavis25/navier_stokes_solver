@@ -1,7 +1,7 @@
 """
-Interactive visualization / GUI for the upgraded fluid simulation.
+interactive visualization / GUI for the upgraded fluid simulation.
 
-Major features
+major features
 --------------
 * mouse-driven injection of momentum, dye, and temperature
 * realtime diagnostics (CFL, divergence) and vorticity glow
