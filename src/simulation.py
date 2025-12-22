@@ -622,7 +622,7 @@ class FluidSimulation:
 
 
 class TaichiKernels:
-    """Optional Taichi kernels for the heaviest linear solves."""
+    """optional Taichi kernels for the heaviest linear solves."""
 
     def __init__(self, N: int, dx: float, backend: str | None):
         arch = self._choose_arch(backend)
