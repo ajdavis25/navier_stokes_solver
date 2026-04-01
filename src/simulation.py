@@ -621,67 +621,81 @@ class FluidSimulation:
         self.metrics["frame"] = self.frame_id
 
 
-class TaichiKernels:
-    """optional Taichi kernels for the heaviest linear solves."""
+if ti is not None:
 
-    def __init__(self, N: int, dx: float, backend: str | None):
-        arch = self._choose_arch(backend)
-        ti.init(arch=arch, default_fp=ti.f32, offline_cache=True)
-        self.N = N
-        self.dx = dx
-        self.iters = 80
-        self.p = ti.field(dtype=ti.f32, shape=(N, N))
-        self.tmp = ti.field(dtype=ti.f32, shape=(N, N))
-        self.div = ti.field(dtype=ti.f32, shape=(N, N))
-        self.mask = ti.field(dtype=ti.i32, shape=(N, N))
+    class TaichiKernels:
+        """optional Taichi kernels for the heaviest linear solves."""
 
-    @staticmethod
-    def _choose_arch(requested: str | None):
-        if requested:
-            requested = requested.lower()
-            if requested == "vulkan" and ti.vulkan:
-                return ti.vulkan
-            if requested == "cuda" and ti.cuda:
-                return ti.cuda
-            if requested == "metal" and ti.metal:
-                return ti.metal
-        for arch in (ti.vulkan, ti.cuda, ti.metal, ti.gpu, ti.cpu):
-            if arch:
-                return arch
-        return ti.cpu
+        def __init__(self, N: int, dx: float, backend: str | None):
+            arch = self._choose_arch(backend)
+            ti.init(arch=arch, default_fp=ti.f32, offline_cache=True)
+            self.N = N
+            self.dx = dx
+            self.iters = 80
+            self.p = ti.field(dtype=ti.f32, shape=(N, N))
+            self.tmp = ti.field(dtype=ti.f32, shape=(N, N))
+            self.div = ti.field(dtype=ti.f32, shape=(N, N))
+            self.mask = ti.field(dtype=ti.i32, shape=(N, N))
 
-    def solve_pressure(self, divergence: np.ndarray, obstacle: np.ndarray | None):
-        self.p.fill(0.0)
-        self.tmp.fill(0.0)
-        self.div.from_numpy(divergence.astype(np.float32))
-        if obstacle is not None:
-            self.mask.from_numpy(obstacle.astype(np.int32))
-        else:
-            self.mask.fill(0)
+        @staticmethod
+        def _choose_arch(requested: str | None):
+            if requested:
+                requested = requested.lower()
+                if requested == "vulkan" and ti.vulkan:
+                    return ti.vulkan
+                if requested == "cuda" and ti.cuda:
+                    return ti.cuda
+                if requested == "metal" and ti.metal:
+                    return ti.metal
+            for arch in (ti.vulkan, ti.cuda, ti.metal, ti.gpu, ti.cpu):
+                if arch:
+                    return arch
+            return ti.cpu
 
-        for _ in range(self.iters):
-            self._jacobi_step()
-            self.p, self.tmp = self.tmp, self.p
-
-        return self.p.to_numpy()
-
-    @ti.kernel
-    def _jacobi_step(self):
-        h2 = self.dx * self.dx
-        for i, j in ti.ndrange(self.N, self.N):
-            if self.mask[i, j] == 1:
-                self.tmp[i, j] = 0.0
+        def solve_pressure(self, divergence: np.ndarray, obstacle: np.ndarray | None):
+            self.p.fill(0.0)
+            self.tmp.fill(0.0)
+            self.div.from_numpy(divergence.astype(np.float32))
+            if obstacle is not None:
+                self.mask.from_numpy(obstacle.astype(np.int32))
             else:
-                left = 0.0
-                right = 0.0
-                down = 0.0
-                up = 0.0
-                if i > 0 and self.mask[i - 1, j] == 0:
-                    left = self.p[i - 1, j]
-                if i < self.N - 1 and self.mask[i + 1, j] == 0:
-                    right = self.p[i + 1, j]
-                if j > 0 and self.mask[i, j - 1] == 0:
-                    down = self.p[i, j - 1]
-                if j < self.N - 1 and self.mask[i, j + 1] == 0:
-                    up = self.p[i, j + 1]
-                self.tmp[i, j] = 0.25 * (left + right + up + down - self.div[i, j] * h2)
+                self.mask.fill(0)
+
+            for _ in range(self.iters):
+                self._jacobi_step()
+                self.p, self.tmp = self.tmp, self.p
+
+            return self.p.to_numpy()
+
+        @ti.kernel
+        def _jacobi_step(self):
+            h2 = self.dx * self.dx
+            for i, j in ti.ndrange(self.N, self.N):
+                if self.mask[i, j] == 1:
+                    self.tmp[i, j] = 0.0
+                else:
+                    left = 0.0
+                    right = 0.0
+                    down = 0.0
+                    up = 0.0
+                    if i > 0 and self.mask[i - 1, j] == 0:
+                        left = self.p[i - 1, j]
+                    if i < self.N - 1 and self.mask[i + 1, j] == 0:
+                        right = self.p[i + 1, j]
+                    if j > 0 and self.mask[i, j - 1] == 0:
+                        down = self.p[i, j - 1]
+                    if j < self.N - 1 and self.mask[i, j + 1] == 0:
+                        up = self.p[i, j + 1]
+                    self.tmp[i, j] = (
+                        0.25 * (left + right + up + down - self.div[i, j] * h2)
+                    )
+
+else:
+
+    class TaichiKernels:
+        """placeholder used when Taichi is unavailable."""
+
+        def __init__(self, *_args, **_kwargs):
+            raise RuntimeError(
+                "Taichi acceleration requested, but the 'taichi' package is not installed."
+            )

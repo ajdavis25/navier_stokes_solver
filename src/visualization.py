@@ -64,15 +64,7 @@ class FluidVisualizer:
         self._setup_widgets()
         self._setup_events()
 
-        if not config.save_movie:
-            self.anim = FuncAnimation(
-                self.fig,
-                self._update_frame,
-                interval=max(1, int(1000 / config.fps)),
-                blit=False,
-            )
-        else:
-            self.anim = None
+        self.anim = None
 
     # ------------------------------------------------------------------ gui layout
     def _setup_plot_elements(self):
@@ -237,8 +229,48 @@ class FluidVisualizer:
         self.fig.canvas.mpl_connect("button_release_event", self._on_mouse_release)
         self.fig.canvas.mpl_connect("motion_notify_event", self._on_mouse_drag)
 
+    def _has_interactive_backend(self) -> bool:
+        backend = mpl.get_backend().lower()
+        return backend in {
+            "gtk3agg",
+            "gtk3cairo",
+            "gtk4agg",
+            "gtk4cairo",
+            "macosx",
+            "nbagg",
+            "notebook",
+            "qtagg",
+            "qtcairo",
+            "qt5agg",
+            "qt5cairo",
+            "tkagg",
+            "tkcairo",
+            "webagg",
+            "wx",
+            "wxagg",
+            "wxcairo",
+        }
+
+    def _ensure_animation(self):
+        if self.anim is None:
+            self.anim = FuncAnimation(
+                self.fig,
+                self._update_frame,
+                interval=max(1, int(1000 / self.cfg.fps)),
+                blit=False,
+                cache_frame_data=False,
+            )
+        return self.anim
+
     # ---------------------------------------------------------------- public api
     def show(self):
+        if not self._has_interactive_backend():
+            raise RuntimeError(
+                "Matplotlib is using the non-interactive "
+                f"'{mpl.get_backend()}' backend. Install a GUI backend such as "
+                "'python3-tk' and rerun, or set save_movie=True to export an mp4."
+            )
+        self._ensure_animation()
         plt.show()
 
     def save_movie(self, filename: str | None = None, frames: int | None = None):
